@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Dynamic Trading Dashboard</title>
+    <style>
+        body { font-family: monospace; background-color: #1a1a1a; color: #f0f0f0; padding: 20px; }
+        .controls { margin-bottom: 20px; }
+        .feed-window {
+            border: 1px solid #444;
+            margin-bottom: 15px;
+            padding: 10px;
+            height: 200px;
+            overflow-y: scroll;
+            background-color: #000;
+        }
+        .feed-window h3 { margin-top: 0; color: #00bfff; }
+        .message { color: #20e820; margin-bottom: 5px; }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.5.1/sockjs.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
+</head>
+<body>
+
+    <h2>Dynamic Trading Dashboard</h2>
+
+    <div class="controls">
+        <input type="text" id="symbolInput" placeholder="Enter Stock Symbol (e.g., AAPL)">
+        <button onclick="subscribeToSymbol()">Subscribe</button>
+    </div>
+
+    <div id="dashboard-container"></div>
+
+    <script>
+        const stompClient = Stomp.over(new SockJS('/ws-market'));
+        stompClient.connect({}, function (frame) {
+            console.log('Connected: ' + frame);
+        });
+
+        function subscribeToSymbol() {
+            const symbolInput = document.getElementById('symbolInput');
+            const symbol = symbolInput.value.trim().toUpperCase();
+            if (!symbol) {
+                alert("Please enter a symbol.");
+                return;
+            }
+
+            // 1. Tell backend to start fetching data for this symbol
+            fetch('/api/subscribe', {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain' },
+                body: symbol
+            }).then(response => {
+                if (response.ok) {
+                    console.log(`Subscription request sent for ${symbol}`);
+                    createFeedWindow(symbol);
+                } else {
+                    alert("Failed to subscribe.");
+                }
+            });
+            symbolInput.value = ''; // Clear the input box
+        }
+
+        function createFeedWindow(symbol) {
+            const container = document.getElementById('dashboard-container');
+
+            // Prevent creating duplicate windows
+            if (document.getElementById(`feed-${symbol}`)) {
+                alert(`You are already subscribed to ${symbol}`);
+                return;
+            }
+
+            // 2. Create the new resizable window/div
+            const windowDiv = document.createElement('div');
+            windowDiv.className = 'feed-window';
+            windowDiv.id = `feed-${symbol}`;
+            windowDiv.innerHTML = `<h3>${symbol} Feed</h3>`;
+            container.appendChild(windowDiv);
+            
+            // 3. Subscribe this new window to its unique topic
+            stompClient.subscribe('/topic/trades/' + symbol, function (message) {
+                const fixMessage = message.body;
+                const messageElement = document.createElement('div');
+                messageElement.className = 'message';
+                messageElement.textContent = `[${new Date().toLocaleTimeString()}] RECV: ${fixMessage}`;
+                windowDiv.appendChild(messageElement);
+                windowDiv.scrollTop = windowDiv.scrollHeight; // Auto-scroll
+            });
+        }
+    </script>
+</body>
+</html>
